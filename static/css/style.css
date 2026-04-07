@@ -187,16 +187,7 @@ body {
 .trend-bar-label { font-size: 0.5rem; color: #4a6a7e; }
 
 /* ===== 주변 의료기관 ===== */
-.nearby-header {
-    display: flex; justify-content: space-between; align-items: center;
-    margin-bottom: 0.8rem;
-}
-.nearby-tabs { display: flex; gap: 0.5rem; }
-.open-filter {
-    font-size: 0.8rem; color: #8ba3b5; cursor: pointer;
-    display: flex; align-items: center; gap: 0.3rem;
-}
-.open-filter input { accent-color: #22c55e; cursor: pointer; }
+.nearby-tabs { display: flex; gap: 0.5rem; margin-bottom: 0.8rem; }
 
 .nearby-tab {
     background: #1a2a3a; color: #8ba3b5; border: 1px solid #2a3a4a;
