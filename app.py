@@ -52,7 +52,7 @@ REGION_NAME_MAP = {
 CACHE_FILE = os.path.join(os.path.dirname(__file__), "cache_data.json")
 CACHE_TTL_HOURS = 24  # 24시간 캐시
 
-# 시도별 중심 좌표
+# 시도별 중심 좌표 + 인구 (2025년 기준, 만 명)
 REGION_COORDS = {
     "서울": (37.5665, 126.9780),
     "부산": (35.1796, 129.0756),
@@ -71,6 +71,15 @@ REGION_COORDS = {
     "경북": (36.4919, 128.8889),
     "경남": (35.4606, 128.2132),
     "제주": (33.4996, 126.5312),
+}
+
+# 시도별 인구 (2025년 기준)
+REGION_POPULATION = {
+    "서울": 9411000, "부산": 3293000, "대구": 2370000, "인천": 2980000,
+    "광주": 1427000, "대전": 1443000, "울산": 1106000, "세종": 388000,
+    "경기": 13620000, "강원": 1534000, "충북": 1593000, "충남": 2119000,
+    "전북": 1752000, "전남": 1819000, "경북": 2573000, "경남": 3240000,
+    "제주": 676000,
 }
 
 # 질병 정보
@@ -198,6 +207,7 @@ def generate_demo_data():
         data[region] = {
             "lat": lat,
             "lng": lng,
+            "population": REGION_POPULATION.get(region, 1000000),
             "diseases": region_data,
         }
 
@@ -297,6 +307,7 @@ def fetch_real_data():
         result[region] = {
             "lat": lat,
             "lng": lng,
+            "population": REGION_POPULATION.get(region, 1000000),
             "diseases": {},
         }
         for disease_id in DISEASES:

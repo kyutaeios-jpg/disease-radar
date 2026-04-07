@@ -150,7 +150,9 @@ const App = {
                 }
             }
             const color = levelColors[worst];
-            const r = Math.max(12, Math.min(40, total / 15));
+            const pop = rdata.population || 1000000;
+            const ratePer100k = (total / pop) * 100000;
+            const r = Math.max(10, Math.min(38, ratePer100k * 1.2));
             const isMe = region === this.myRegion;
 
             svg += `<circle cx="${x}" cy="${y}" r="${r + 10}" fill="${color}" opacity="0.08"/>`;
@@ -239,7 +241,10 @@ const App = {
             }
 
             const color = levelColors[worstLevel];
-            const radius = Math.max(15000, Math.min(60000, totalCount * 30));
+            // 인구 대비 비율 (10만명당)로 원 크기 결정
+            const pop = rdata.population || 1000000;
+            const ratePer100k = (totalCount / pop) * 100000;
+            const radius = Math.max(12000, Math.min(55000, ratePer100k * 200));
             const isMe = region === this.myRegion;
 
             // 반투명 원
@@ -369,11 +374,12 @@ const App = {
                 const color = colors[t.name] || "#3b82f6";
                 const bars = t.values || [];
                 const maxBar = Math.max(...bars, 1);
-                const periods = t.periods || [];
+                const total = bars.length;
 
                 const barsHtml = bars.map((v, i) => {
                     const h = Math.max(4, (v / maxBar) * 35);
-                    const label = periods[i] ? periods[i].substring(5, 10) : `${i + 1}주`;
+                    const weeksAgo = total - 1 - i;
+                    const label = weeksAgo === 0 ? "이번주" : `${weeksAgo}주 전`;
                     return `<div class="trend-bar-item">
                         <div class="trend-bar" style="height:${h}px;background:${color}"></div>
                         <span class="trend-bar-label">${label}</span>
@@ -571,9 +577,10 @@ const App = {
             if (!d) return "";
 
             const isReal = this.dataSource === "api" && d.count > 0;
+            const isTrendBased = ["cold", "flu", "hfmd", "rsv"].includes(id) && !isReal;
             const dataBadge = isReal
                 ? '<span class="data-badge">실제 데이터</span>'
-                : '<span class="data-badge" style="background:rgba(245,158,11,0.15);color:#f59e0b">추정</span>';
+                : '<span class="data-badge" style="background:rgba(245,158,11,0.15);color:#f59e0b">검색 트렌드 추정</span>';
 
             const maxTrend = Math.max(...d.trend.map(t => t.count), 1);
             const trendBars = d.trend.map(t => {
@@ -603,11 +610,11 @@ const App = {
                             </div>
                         </div>
                         <div class="card-count">
-                            <span class="number" style="color:${info.color}">${d.count.toLocaleString()}</span>
-                            <span class="unit">명 ${trendDir}</span>
+                            <span class="number" style="color:${info.color}">${isTrendBased ? '—' : d.count.toLocaleString()}</span>
+                            <span class="unit">${isTrendBased ? '검색량 기반' : '명 ' + trendDir}</span>
                         </div>
                     </div>
-                    <div class="card-description">${info.description} | 10만명당 ${d.per_100k}명</div>
+                    <div class="card-description">${info.description}${isReal ? ' | 10만명당 ' + d.per_100k + '명' : ''}</div>
                     <div class="trend-chart">${trendBars}</div>
                 </div>
             `;
