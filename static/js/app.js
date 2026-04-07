@@ -6,7 +6,7 @@ const App = {
     myLat: null,
     myLng: null,
     activeFilter: "all",
-    selectedDisease: "cold",
+    selectedDisease: "chickenpox",
     activeMapLayer: "disease",
     nearbyType: "pharmacy",
     map: null,
@@ -517,12 +517,17 @@ const App = {
     populateDiseaseSelect() {
         const select = document.getElementById("nationalDiseaseSelect");
         select.innerHTML = "";
+        const ids = Object.keys(this.diseases);
         for (const [id, info] of Object.entries(this.diseases)) {
             const opt = document.createElement("option");
             opt.value = id;
             opt.textContent = `${info.icon} ${info.name}`;
             select.appendChild(opt);
         }
+        if (ids.length && !this.diseases[this.selectedDisease]) {
+            this.selectedDisease = ids[0];
+        }
+        select.value = this.selectedDisease;
     },
 
     getFilteredDiseases() {
