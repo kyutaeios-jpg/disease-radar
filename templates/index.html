@@ -126,7 +126,10 @@
     <script>
         window.KAKAO_KEY = "{{ kakao_key }}";
     </script>
+    <script>
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        window.scrollTo(0, 0);
+    </script>
     <script src="/static/js/app.js"></script>
-    <script>document.addEventListener("DOMContentLoaded", () => setTimeout(() => window.scrollTo(0, 0), 100));</script>
 </body>
 </html>
