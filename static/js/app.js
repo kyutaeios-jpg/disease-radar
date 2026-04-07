@@ -327,21 +327,33 @@ const App = {
                 ? `${p.distance}m`
                 : `${(p.distance / 1000).toFixed(1)}km`;
             const mapUrl = p.url || `https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`;
-            const specialty = p.specialty ? `<span style="font-size:0.65rem;padding:0.1rem 0.4rem;border-radius:8px;background:rgba(30,90,138,0.3);color:#5b9bd5;margin-left:0.3rem">${p.specialty}</span>` : '';
+            const naviUrl = `https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`;
+            const specialty = p.specialty ? `<span class="nearby-badge badge-specialty">${p.specialty}</span>` : '';
             const openBadge = likelyOpen
-                ? '<span style="font-size:0.65rem;padding:0.1rem 0.4rem;border-radius:8px;background:rgba(34,197,94,0.2);color:#22c55e;margin-left:0.3rem">영업중</span>'
-                : '<span style="font-size:0.65rem;padding:0.1rem 0.4rem;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;margin-left:0.3rem">영업종료</span>';
+                ? '<span class="nearby-badge badge-open">영업중</span>'
+                : '<span class="nearby-badge badge-closed">영업종료</span>';
+
+            const phoneAction = p.phone
+                ? `<a class="nearby-action" href="tel:${p.phone}" onclick="event.stopPropagation()">📞 ${p.phone}</a>`
+                : '';
 
             const hidden = idx >= showCount ? 'style="display:none"' : '';
             return `
-                <div class="nearby-item ${idx >= showCount ? 'nearby-hidden' : ''}" ${hidden} onclick="window.open('${mapUrl}','_blank')">
-                    <div class="nearby-item-info">
-                        <div class="nearby-item-name">${p.name}${specialty}${openBadge}</div>
-                        <div class="nearby-item-addr">${p.address}${p.phone ? ' | ' + p.phone : ''}</div>
+                <div class="nearby-item ${idx >= showCount ? 'nearby-hidden' : ''}" ${hidden}>
+                    <div class="nearby-item-top">
+                        <div class="nearby-item-info">
+                            <span class="nearby-item-name" onclick="window.open('${mapUrl}','_blank')">${p.name}</span>
+                            <div class="nearby-item-badges">
+                                ${specialty}${openBadge}
+                            </div>
+                        </div>
+                        <span class="nearby-item-dist">${dist}</span>
                     </div>
-                    <span class="nearby-item-dist">${dist}</span>
-                    <a class="nearby-item-link" href="https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}"
-                        target="_blank" onclick="event.stopPropagation()">길찾기</a>
+                    <div class="nearby-item-actions">
+                        <button class="nearby-action" onclick="navigator.clipboard.writeText('${p.address}').then(()=>this.textContent='✓ 복사됨').catch(()=>window.open('${mapUrl}','_blank'))">📋 ${p.address}</button>
+                        ${phoneAction}
+                        <a class="nearby-action" href="${naviUrl}" target="_blank" onclick="event.stopPropagation()">🗺 길찾기</a>
+                    </div>
                 </div>
             `;
         }).join("");

@@ -213,23 +213,42 @@ body {
 
 .nearby-item {
     background: #162636; border-radius: 10px; padding: 0.8rem 1rem;
-    border: 1px solid #1e3a4f; display: flex; justify-content: space-between;
-    align-items: center; cursor: pointer; transition: background 0.2s;
+    border: 1px solid #1e3a4f; transition: background 0.2s;
 }
 .nearby-item:hover { background: #1a3046; }
-.nearby-item-info { flex: 1; }
-.nearby-item-name { font-size: 0.9rem; font-weight: 500; color: #fff; }
-.nearby-item-addr { font-size: 0.75rem; color: #6b8a9e; margin-top: 0.2rem; }
+.nearby-item-top {
+    display: flex; justify-content: space-between; align-items: flex-start;
+}
+.nearby-item-info { flex: 1; min-width: 0; }
+.nearby-item-name {
+    font-size: 0.9rem; font-weight: 500; color: #fff;
+    cursor: pointer; display: inline;
+}
+.nearby-item-name:hover { text-decoration: underline; }
+.nearby-item-badges {
+    display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem;
+}
+.nearby-badge {
+    font-size: 0.65rem; padding: 0.1rem 0.4rem; border-radius: 8px;
+    white-space: nowrap;
+}
+.badge-specialty { background: rgba(30,90,138,0.3); color: #5b9bd5; }
+.badge-open { background: rgba(34,197,94,0.2); color: #22c55e; }
+.badge-closed { background: rgba(239,68,68,0.15); color: #ef4444; }
+.nearby-item-actions {
+    display: flex; gap: 0.4rem; margin-top: 0.4rem; flex-wrap: wrap;
+}
+.nearby-action {
+    font-size: 0.7rem; color: #8ba3b5; text-decoration: none;
+    border: 1px solid #2a3a4a; padding: 0.25rem 0.5rem; border-radius: 6px;
+    cursor: pointer; background: none; font-family: inherit;
+    display: inline-flex; align-items: center; gap: 0.2rem;
+}
+.nearby-action:hover { background: #1e3a4f; color: #fff; border-color: #3a5a6f; }
 .nearby-item-dist {
     font-size: 0.8rem; font-weight: 600; color: #5b9bd5;
-    white-space: nowrap; margin-left: 0.5rem;
+    white-space: nowrap; margin-left: 0.5rem; flex-shrink: 0;
 }
-.nearby-item-link {
-    font-size: 0.7rem; color: #1e5a8a; text-decoration: none;
-    border: 1px solid #1e5a8a; padding: 0.3rem 0.6rem; border-radius: 6px;
-    margin-left: 0.5rem; white-space: nowrap;
-}
-.nearby-item-link:hover { background: #1e5a8a; color: #fff; }
 
 .nearby-expand-btn {
     width: 100%; padding: 0.6rem; background: #1a2a3a; color: #5b9bd5;
