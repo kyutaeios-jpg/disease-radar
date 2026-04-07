@@ -82,32 +82,8 @@ REGION_POPULATION = {
     "제주": 676000,
 }
 
-# 질병 정보
+# 질병 정보 (실데이터 있는 법정감염병만)
 DISEASES = {
-    "cold": {
-        "name": "감기",
-        "icon": "🤧",
-        "color": "#4CAF50",
-        "category": "일반",
-        "description": "검색 트렌드 기반 추정 (네이버 검색량)",
-        "data_source": "검색 트렌드",
-    },
-    "flu": {
-        "name": "독감(인플루엔자)",
-        "icon": "🤒",
-        "color": "#FF9800",
-        "category": "일반",
-        "description": "질병관리청 인플루엔자 유사환자(ILI) 감시",
-        "data_source": "질병관리청 ILI",
-    },
-    "hfmd": {
-        "name": "수족구병",
-        "icon": "🖐️",
-        "color": "#E91E63",
-        "category": "어린이",
-        "description": "주로 5세 이하 영유아에게 발생",
-        "data_source": "질병관리청",
-    },
     "chickenpox": {
         "name": "수두",
         "icon": "🔴",
@@ -121,15 +97,7 @@ DISEASES = {
         "icon": "😮‍💨",
         "color": "#2196F3",
         "category": "어린이",
-        "description": "법정 감염병 (제2급), 최근 유행 증가 추세",
-        "data_source": "질병관리청",
-    },
-    "rsv": {
-        "name": "RSV(호흡기세포융합바이러스)",
-        "icon": "🫁",
-        "color": "#00BCD4",
-        "category": "어린이",
-        "description": "영유아 세기관지염의 주요 원인",
+        "description": "법정 감염병 (제2급)",
         "data_source": "질병관리청",
     },
     "mumps": {
@@ -510,48 +478,87 @@ def nearby():
     if not kakao_rest_key:
         return jsonify({"places": [], "error": "카카오 REST API 키가 설정되지 않았습니다"})
 
-    # 카카오 카테고리 코드
-    category_map = {
-        "pharmacy": "PM9",   # 약국
-        "hospital": "HP8",   # 병원
-    }
-    category = category_map.get(place_type, "PM9")
+    if place_type == "pharmacy":
+        # 약국은 카테고리 검색
+        try:
+            resp = requests.get(
+                "https://dapi.kakao.com/v2/local/search/category.json",
+                params={
+                    "category_group_code": "PM9",
+                    "x": lng, "y": lat,
+                    "radius": 3000, "size": 15, "sort": "distance",
+                },
+                headers={"Authorization": f"KakaoAK {kakao_rest_key}"},
+                timeout=5,
+            )
+            if resp.status_code == 200:
+                places = _parse_kakao_places(resp.json())
+                return jsonify({"places": places})
+        except Exception as e:
+            logger.error(f"카카오 로컬 API 호출 실패: {e}")
+    else:
+        # 병원은 키워드 검색으로 내과/이비인후과/소아과/가정의학과 필터
+        all_places = []
+        for keyword in ["내과", "이비인후과", "소아청소년과", "가정의학과"]:
+            try:
+                resp = requests.get(
+                    "https://dapi.kakao.com/v2/local/search/keyword.json",
+                    params={
+                        "query": keyword,
+                        "x": lng, "y": lat,
+                        "radius": 3000, "size": 5, "sort": "distance",
+                        "category_group_code": "HP8",
+                    },
+                    headers={"Authorization": f"KakaoAK {kakao_rest_key}"},
+                    timeout=5,
+                )
+                if resp.status_code == 200:
+                    all_places.extend(_parse_kakao_places(resp.json()))
+            except Exception as e:
+                logger.error(f"병원 검색 실패 ({keyword}): {e}")
 
-    try:
-        resp = requests.get(
-            "https://dapi.kakao.com/v2/local/search/category.json",
-            params={
-                "category_group_code": category,
-                "x": lng,
-                "y": lat,
-                "radius": 3000,  # 3km 반경
-                "size": 15,
-                "sort": "distance",
-            },
-            headers={"Authorization": f"KakaoAK {kakao_rest_key}"},
-            timeout=5,
-        )
-        if resp.status_code == 200:
-            data = resp.json()
-            places = []
-            for doc in data.get("documents", []):
-                places.append({
-                    "name": doc.get("place_name", ""),
-                    "address": doc.get("road_address_name", "") or doc.get("address_name", ""),
-                    "phone": doc.get("phone", ""),
-                    "distance": int(doc.get("distance", 0)),
-                    "lat": float(doc.get("y", 0)),
-                    "lng": float(doc.get("x", 0)),
-                    "url": doc.get("place_url", ""),
-                    "category": doc.get("category_name", ""),
-                })
-            return jsonify({"places": places, "total": data.get("meta", {}).get("total_count", 0)})
-        else:
-            logger.warning(f"카카오 로컬 API 에러: {resp.status_code}")
-    except Exception as e:
-        logger.error(f"카카오 로컬 API 호출 실패: {e}")
+        # 중복 제거 (이름+주소 기준) 및 거리순 정렬
+        seen = set()
+        unique = []
+        for p in sorted(all_places, key=lambda x: x["distance"]):
+            key = f"{p['name']}_{p['address']}"
+            if key not in seen:
+                seen.add(key)
+                unique.append(p)
+        return jsonify({"places": unique[:15]})
 
     return jsonify({"places": [], "error": "검색 실패"})
+
+
+def _parse_kakao_places(data):
+    """카카오 로컬 API 응답을 파싱"""
+    now = datetime.now()
+    places = []
+    for doc in data.get("documents", []):
+        category = doc.get("category_name", "")
+        # 진료과목 추출
+        specialty = ""
+        if "내과" in category or "내과" in doc.get("place_name", ""):
+            specialty = "내과"
+        elif "이비인후과" in category or "이비인후과" in doc.get("place_name", ""):
+            specialty = "이비인후과"
+        elif "소아" in category or "소아" in doc.get("place_name", ""):
+            specialty = "소아청소년과"
+        elif "가정의학" in category or "가정의학" in doc.get("place_name", ""):
+            specialty = "가정의학과"
+
+        places.append({
+            "name": doc.get("place_name", ""),
+            "address": doc.get("road_address_name", "") or doc.get("address_name", ""),
+            "phone": doc.get("phone", ""),
+            "distance": int(doc.get("distance", 0)),
+            "lat": float(doc.get("y", 0)),
+            "lng": float(doc.get("x", 0)),
+            "url": doc.get("place_url", ""),
+            "category": category,
+            "specialty": specialty,
+        })
+    return places
 
 
 @app.route("/api/trends")
@@ -563,9 +570,9 @@ def trends():
     if not naver_id or not naver_secret:
         return jsonify({"source": "demo", "trends": _demo_trends()})
 
-    # 최근 30일 트렌드
-    end_date = datetime.now().strftime("%Y-%m-%d")
-    start_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
+    # 최근 14일 트렌드 (오늘 제외)
+    end_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    start_date = (datetime.now() - timedelta(days=15)).strftime("%Y-%m-%d")
 
     keywords = [
         {"name": "감기", "keywords": ["감기", "감기 증상", "감기약"]},
@@ -583,7 +590,7 @@ def trends():
             json={
                 "startDate": start_date,
                 "endDate": end_date,
-                "timeUnit": "week",
+                "timeUnit": "date",
                 "keywordGroups": [
                     {"groupName": kw["name"], "keywords": kw["keywords"]}
                     for kw in keywords

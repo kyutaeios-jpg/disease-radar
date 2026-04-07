@@ -296,21 +296,39 @@ const App = {
         }
     },
 
+    isLikelyOpen() {
+        // 간이 영업시간 판단 (평일 9-18시, 토요일 9-13시)
+        const now = new Date();
+        const hour = now.getHours();
+        const day = now.getDay(); // 0=일, 6=토
+        if (day === 0) return false; // 일요일
+        if (day === 6) return hour >= 9 && hour < 13; // 토요일
+        return hour >= 9 && hour < 18; // 평일
+    },
+
     renderNearbyList(places) {
         const list = document.getElementById("nearbyList");
         if (!places.length) {
             list.innerHTML = '<div style="text-align:center;padding:1rem;color:#6b8a9e">주변 정보를 불러올 수 없습니다</div>';
             return;
         }
+
+        const likelyOpen = this.isLikelyOpen();
+
         list.innerHTML = places.slice(0, 10).map(p => {
             const dist = p.distance < 1000
                 ? `${p.distance}m`
                 : `${(p.distance / 1000).toFixed(1)}km`;
             const mapUrl = p.url || `https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`;
+            const specialty = p.specialty ? `<span style="font-size:0.65rem;padding:0.1rem 0.4rem;border-radius:8px;background:rgba(30,90,138,0.3);color:#5b9bd5;margin-left:0.3rem">${p.specialty}</span>` : '';
+            const openBadge = likelyOpen
+                ? '<span style="font-size:0.65rem;padding:0.1rem 0.4rem;border-radius:8px;background:rgba(34,197,94,0.2);color:#22c55e;margin-left:0.3rem">영업중</span>'
+                : '<span style="font-size:0.65rem;padding:0.1rem 0.4rem;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;margin-left:0.3rem">영업종료</span>';
+
             return `
                 <div class="nearby-item" onclick="window.open('${mapUrl}','_blank')">
                     <div class="nearby-item-info">
-                        <div class="nearby-item-name">${p.name}</div>
+                        <div class="nearby-item-name">${p.name}${specialty}${openBadge}</div>
                         <div class="nearby-item-addr">${p.address}${p.phone ? ' | ' + p.phone : ''}</div>
                     </div>
                     <span class="nearby-item-dist">${dist}</span>
@@ -374,12 +392,18 @@ const App = {
                 const color = colors[t.name] || "#3b82f6";
                 const bars = t.values || [];
                 const maxBar = Math.max(...bars, 1);
-                const total = bars.length;
+                const periods = t.periods || [];
 
                 const barsHtml = bars.map((v, i) => {
                     const h = Math.max(4, (v / maxBar) * 35);
-                    const weeksAgo = total - 1 - i;
-                    const label = weeksAgo === 0 ? "이번주" : `${weeksAgo}주 전`;
+                    // 일자 라벨: "03-25" 형태 또는 period에서 추출
+                    let label = "";
+                    if (periods[i]) {
+                        label = periods[i].substring(5, 10); // "MM-DD"
+                    } else {
+                        const daysAgo = bars.length - 1 - i;
+                        label = daysAgo === 0 ? "어제" : `${daysAgo}일전`;
+                    }
                     return `<div class="trend-bar-item">
                         <div class="trend-bar" style="height:${h}px;background:${color}"></div>
                         <span class="trend-bar-label">${label}</span>
