@@ -314,6 +314,12 @@ const App = {
         }
 
         const likelyOpen = this.isLikelyOpen();
+        const openOnly = document.getElementById("openOnlyFilter")?.checked;
+
+        if (openOnly && !likelyOpen) {
+            list.innerHTML = '<div style="text-align:center;padding:1rem;color:#6b8a9e">현재 영업시간이 아닙니다 (평일 9-18시, 토 9-13시)</div>';
+            return;
+        }
 
         const showCount = 3;
         list.innerHTML = places.slice(0, 10).map((p, idx) => {
@@ -413,12 +419,37 @@ const App = {
                     </div>`;
                 }).join("");
 
-                const dirClass = t.direction === "up" ? "trend-up" : t.direction === "down" ? "trend-down" : "trend-flat";
+                // 어제 대비 변화
+                let vsDayStr = "", vsDayClass = "trend-flat";
+                if (bars.length >= 2) {
+                    const yesterday = bars[bars.length - 1];
+                    const dayBefore = bars[bars.length - 2];
+                    if (dayBefore > 0) {
+                        const pct = ((yesterday - dayBefore) / dayBefore) * 100;
+                        vsDayStr = pct > 0 ? `+${pct.toFixed(0)}%` : `${pct.toFixed(0)}%`;
+                        vsDayClass = pct > 5 ? "trend-up" : pct < -5 ? "trend-down" : "trend-flat";
+                    }
+                }
+                // 지난주 같은 요일 대비
+                let vsWeekStr = "", vsWeekClass = "trend-flat";
+                if (bars.length >= 8) {
+                    const today = bars[bars.length - 1];
+                    const lastWeek = bars[bars.length - 8];
+                    if (lastWeek > 0) {
+                        const pct = ((today - lastWeek) / lastWeek) * 100;
+                        vsWeekStr = pct > 0 ? `+${pct.toFixed(0)}%` : `${pct.toFixed(0)}%`;
+                        vsWeekClass = pct > 5 ? "trend-up" : pct < -5 ? "trend-down" : "trend-flat";
+                    }
+                }
+
                 return `
                     <div class="trend-card">
                         <div class="trend-card-header">
                             <span class="trend-card-title">${t.name}</span>
-                            <span class="trend-card-badge ${dirClass}">${t.change}</span>
+                        </div>
+                        <div class="trend-changes">
+                            <span class="trend-change-item">전일 대비 <span class="trend-card-badge ${vsDayClass}">${vsDayStr || '-'}</span></span>
+                            <span class="trend-change-item">전주 대비 <span class="trend-card-badge ${vsWeekClass}">${vsWeekStr || '-'}</span></span>
                         </div>
                         <div class="trend-bar-row">${barsHtml}</div>
                     </div>
@@ -483,6 +514,10 @@ const App = {
                 this.nearbyType = tab.dataset.type;
                 this.loadNearby();
             });
+        });
+
+        document.getElementById("openOnlyFilter")?.addEventListener("change", () => {
+            this.loadNearby();
         });
 
         document.getElementById("nationalDiseaseSelect").addEventListener("change", (e) => {
