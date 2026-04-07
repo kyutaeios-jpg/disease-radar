@@ -315,7 +315,8 @@ const App = {
 
         const likelyOpen = this.isLikelyOpen();
 
-        list.innerHTML = places.slice(0, 10).map(p => {
+        const showCount = 3;
+        list.innerHTML = places.slice(0, 10).map((p, idx) => {
             const dist = p.distance < 1000
                 ? `${p.distance}m`
                 : `${(p.distance / 1000).toFixed(1)}km`;
@@ -325,8 +326,9 @@ const App = {
                 ? '<span style="font-size:0.65rem;padding:0.1rem 0.4rem;border-radius:8px;background:rgba(34,197,94,0.2);color:#22c55e;margin-left:0.3rem">영업중</span>'
                 : '<span style="font-size:0.65rem;padding:0.1rem 0.4rem;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;margin-left:0.3rem">영업종료</span>';
 
+            const hidden = idx >= showCount ? 'style="display:none"' : '';
             return `
-                <div class="nearby-item" onclick="window.open('${mapUrl}','_blank')">
+                <div class="nearby-item ${idx >= showCount ? 'nearby-hidden' : ''}" ${hidden} onclick="window.open('${mapUrl}','_blank')">
                     <div class="nearby-item-info">
                         <div class="nearby-item-name">${p.name}${specialty}${openBadge}</div>
                         <div class="nearby-item-addr">${p.address}${p.phone ? ' | ' + p.phone : ''}</div>
@@ -337,6 +339,14 @@ const App = {
                 </div>
             `;
         }).join("");
+
+        // 더보기 버튼
+        if (places.length > showCount) {
+            const remaining = Math.min(10, places.length) - showCount;
+            list.innerHTML += `<button class="nearby-expand-btn" onclick="document.querySelectorAll('.nearby-hidden').forEach(el=>el.style.display='');this.style.display='none'">
+                + ${remaining}곳 더보기
+            </button>`;
+        }
     },
 
     renderNearbyOnMap(places) {

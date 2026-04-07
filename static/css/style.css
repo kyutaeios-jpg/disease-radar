@@ -215,6 +215,13 @@ body {
 }
 .nearby-item-link:hover { background: #1e5a8a; color: #fff; }
 
+.nearby-expand-btn {
+    width: 100%; padding: 0.6rem; background: #1a2a3a; color: #5b9bd5;
+    border: 1px dashed #2a4a5f; border-radius: 10px; font-size: 0.85rem;
+    font-family: inherit; cursor: pointer; margin-top: 0.3rem;
+}
+.nearby-expand-btn:hover { background: #1e3a4f; }
+
 /* 질병 상세 카드 */
 .disease-detail-section { padding: 1.2rem; }
 .disease-cards { display: flex; flex-direction: column; gap: 0.8rem; }
