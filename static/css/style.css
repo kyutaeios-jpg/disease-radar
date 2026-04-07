@@ -328,6 +328,17 @@ body {
 .footer { text-align: center; padding: 1.5rem 1.2rem; font-size: 0.75rem; color: #4a6a7e; }
 .footer-disclaimer { margin-top: 0.3rem; font-size: 0.7rem; color: #3a5a6e; }
 
+/* 토스트 메시지 */
+.toast-msg {
+    position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #1a2a3a; color: #fff; padding: 0.7rem 1.5rem;
+    border-radius: 10px; font-size: 0.85rem; border: 1px solid #2a4a5f;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5); z-index: 9999;
+    opacity: 0; transition: opacity 0.3s, transform 0.3s;
+    pointer-events: none;
+}
+.toast-msg.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
 /* 반응형 */
 @media (max-width: 640px) {
     .header h1 { font-size: 1.1rem; }

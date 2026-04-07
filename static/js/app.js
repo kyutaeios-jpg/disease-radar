@@ -329,7 +329,7 @@ const App = {
                         <span class="nearby-item-dist">${dist}</span>
                     </div>
                     <div class="nearby-item-actions">
-                        <button class="nearby-action" onclick="navigator.clipboard.writeText('${p.address}').then(()=>this.textContent='✓ 복사됨').catch(()=>window.open('${mapUrl}','_blank'))">📋 ${p.address}</button>
+                        <button class="nearby-action" onclick="navigator.clipboard.writeText('${p.address}').then(()=>App.showToast('주소가 복사되었습니다.')).catch(()=>window.open('${mapUrl}','_blank'))">📋 ${p.address}</button>
                         ${phoneAction}
                         <a class="nearby-action" href="${naviUrl}" target="_blank" onclick="event.stopPropagation()">🗺 길찾기</a>
                     </div>
@@ -708,6 +708,17 @@ const App = {
                 </tr>
             `;
         }).join("");
+    },
+
+    showToast(msg) {
+        const existing = document.querySelector(".toast-msg");
+        if (existing) existing.remove();
+        const el = document.createElement("div");
+        el.className = "toast-msg";
+        el.textContent = msg;
+        document.body.appendChild(el);
+        requestAnimationFrame(() => el.classList.add("show"));
+        setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 300); }, 2000);
     },
 };
 
