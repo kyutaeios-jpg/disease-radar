@@ -475,6 +475,21 @@ const App = {
 
     // === 이벤트 ===
     bindEvents() {
+        // 지도 토글
+        document.getElementById("mapToggle").addEventListener("click", () => {
+            const container = document.getElementById("mapContainer");
+            const arrow = document.getElementById("mapArrow");
+            const isHidden = container.style.display === "none";
+            container.style.display = isHidden ? "" : "none";
+            arrow.classList.toggle("open", isHidden);
+            document.getElementById("mapToggle").querySelector("span").textContent = isHidden ? "🗺 지도 접기" : "🗺 지도 보기";
+
+            // 첫 열기 시 지도 리사이즈 (카카오맵 렌더링 이슈 방지)
+            if (isHidden && this.mapAvailable && this.map) {
+                setTimeout(() => this.map.relayout(), 100);
+            }
+        });
+
         document.getElementById("btnLocate").addEventListener("click", () => this.getUserLocation());
         document.getElementById("btnRefresh").addEventListener("click", async () => {
             await this.loadData();

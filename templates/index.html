@@ -29,8 +29,12 @@
             <button class="btn-locate" id="btnLocate">내 위치</button>
         </div>
 
-        <!-- 지도 -->
-        <div class="map-container">
+        <!-- 지도 (접힘) -->
+        <div class="map-toggle-bar" id="mapToggle">
+            <span>🗺 지도 보기</span>
+            <span class="map-toggle-arrow" id="mapArrow">▼</span>
+        </div>
+        <div class="map-container" id="mapContainer" style="display:none">
             <div id="map" class="map"></div>
             <div class="map-controls">
                 <button class="map-layer-btn active" data-layer="disease">감염병</button>
@@ -128,6 +132,6 @@
         window.KAKAO_KEY = "{{ kakao_key }}";
     </script>
     <script src="/static/js/app.js"></script>
-    <script>window.scrollTo(0, 0);</script>
+    <script>document.addEventListener("DOMContentLoaded", () => setTimeout(() => window.scrollTo(0, 0), 100));</script>
 </body>
 </html>
