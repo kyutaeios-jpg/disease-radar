@@ -173,6 +173,10 @@ def generate_demo_data():
                 base = int(base * 0.3)
 
             count = int(base * pop_weight)
+            pop = REGION_POPULATION.get(region, 1000000)
+            per_100k = round((count / pop) * 100000, 1)
+            level, level_text = _calc_level(count, pop)
+
             # 주간 추이 (최근 4주)
             trend = []
             for w in range(4):
@@ -182,26 +186,12 @@ def generate_demo_data():
                     "count": week_count,
                 })
 
-            # 위험도 계산
-            if count > 200:
-                level = "danger"
-                level_text = "매우 높음"
-            elif count > 100:
-                level = "warning"
-                level_text = "높음"
-            elif count > 50:
-                level = "caution"
-                level_text = "보통"
-            else:
-                level = "safe"
-                level_text = "낮음"
-
             region_data[disease_id] = {
                 "count": count,
                 "level": level,
                 "level_text": level_text,
                 "trend": trend,
-                "per_100k": round(count / pop_weight * 0.8, 1),
+                "per_100k": per_100k,
             }
 
         data[region] = {
@@ -334,7 +324,9 @@ def fetch_real_data():
         if disease_id and region_short and region_short in result:
             d = result[region_short]["diseases"][disease_id]
             d["count"] += count
-            d["level"], d["level_text"] = _calc_level(d["count"])
+            pop = REGION_POPULATION.get(region_short)
+            d["per_100k"] = round((d["count"] / pop) * 100000, 1) if pop else 0
+            d["level"], d["level_text"] = _calc_level(d["count"], pop)
 
     # 주간 추이는 아직 단일 시점이므로 더미로 보충
     for region in result:
@@ -398,12 +390,23 @@ def _safe_float(val):
         return 0.0
 
 
-def _calc_level(count):
-    if count > 200:
+def _calc_level(count, population=None):
+    """인구 대비 10만명당 발생률 기반 위험도 판정"""
+    if population and population > 0:
+        rate = (count / population) * 100000
+    else:
+        rate = count  # 인구 정보 없으면 절대값 폴백
+
+    # 10만명당 기준
+    # 30명 초과 → 매우 높음
+    # 15명 초과 → 높음
+    # 5명 초과 → 보통
+    # 5명 이하 → 낮음
+    if rate > 30:
         return "danger", "매우 높음"
-    elif count > 100:
+    elif rate > 15:
         return "warning", "높음"
-    elif count > 50:
+    elif rate > 5:
         return "caution", "보통"
     return "safe", "낮음"
 
