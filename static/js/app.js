@@ -681,14 +681,19 @@ const App = {
         if (!this.data) { tbody.innerHTML = ""; return; }
 
         const diseaseInfo = this.diseases[diseaseId];
-        const rows = Object.entries(this.data)
-            .map(([region, rdata]) => {
-                const d = rdata.diseases?.[diseaseId];
+        // 행정구역 표준 순서 (북→남, 특별시/광역시→도)
+        const regionOrder = [
+            "서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종",
+            "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"
+        ];
+        const rows = regionOrder
+            .map(region => {
+                const rdata = this.data[region];
+                const d = rdata?.diseases?.[diseaseId];
                 if (!d) return null;
                 return { region, ...d };
             })
-            .filter(Boolean)
-            .sort((a, b) => b.count - a.count);
+            .filter(Boolean);
 
         tbody.innerHTML = rows.map(row => {
             const isMyRegion = row.region === this.myRegion;
