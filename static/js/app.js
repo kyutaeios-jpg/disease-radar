@@ -296,28 +296,10 @@ const App = {
         }
     },
 
-    isLikelyOpen() {
-        // 간이 영업시간 판단 (평일 9-18시, 토요일 9-13시)
-        const now = new Date();
-        const hour = now.getHours();
-        const day = now.getDay(); // 0=일, 6=토
-        if (day === 0) return false; // 일요일
-        if (day === 6) return hour >= 9 && hour < 13; // 토요일
-        return hour >= 9 && hour < 18; // 평일
-    },
-
     renderNearbyList(places) {
         const list = document.getElementById("nearbyList");
         if (!places.length) {
             list.innerHTML = '<div style="text-align:center;padding:1rem;color:#6b8a9e">주변 정보를 불러올 수 없습니다</div>';
-            return;
-        }
-
-        const likelyOpen = this.isLikelyOpen();
-        const openOnly = document.getElementById("openOnlyFilter")?.checked;
-
-        if (openOnly && !likelyOpen) {
-            list.innerHTML = '<div style="text-align:center;padding:1rem;color:#6b8a9e">현재 영업시간이 아닙니다 (평일 9-18시, 토 9-13시)</div>';
             return;
         }
 
@@ -329,9 +311,6 @@ const App = {
             const mapUrl = p.url || `https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`;
             const naviUrl = `https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`;
             const specialty = p.specialty ? `<span class="nearby-badge badge-specialty">${p.specialty}</span>` : '';
-            const openBadge = likelyOpen
-                ? '<span class="nearby-badge badge-open">영업중</span>'
-                : '<span class="nearby-badge badge-closed">영업종료</span>';
 
             const phoneAction = p.phone
                 ? `<a class="nearby-action" href="tel:${p.phone}" onclick="event.stopPropagation()">📞 ${p.phone}</a>`
@@ -344,7 +323,7 @@ const App = {
                         <div class="nearby-item-info">
                             <span class="nearby-item-name" onclick="window.open('${mapUrl}','_blank')">${p.name}</span>
                             <div class="nearby-item-badges">
-                                ${specialty}${openBadge}
+                                ${specialty}
                             </div>
                         </div>
                         <span class="nearby-item-dist">${dist}</span>
@@ -526,10 +505,6 @@ const App = {
                 this.nearbyType = tab.dataset.type;
                 this.loadNearby();
             });
-        });
-
-        document.getElementById("openOnlyFilter")?.addEventListener("change", () => {
-            this.loadNearby();
         });
 
         document.getElementById("nationalDiseaseSelect").addEventListener("change", (e) => {
