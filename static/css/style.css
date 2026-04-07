@@ -161,12 +161,13 @@ body {
 
 /* 트렌드 섹션 */
 .trend-section { padding: 1.2rem; }
-.trend-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.trend-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
 
 .trend-card {
-    background: #162636; border-radius: 10px; padding: 0.8rem;
+    background: #162636; border-radius: 10px; padding: 1rem;
     border: 1px solid #1e3a4f;
 }
+.trend-card-header { margin-bottom: 0.4rem; }
 .trend-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
 .trend-card-title { font-size: 0.9rem; font-weight: 600; }
 .trend-card-badge {
@@ -178,7 +179,7 @@ body {
 .trend-flat { background: rgba(59,130,246,0.2); color: #3b82f6; }
 
 .trend-changes {
-    display: flex; gap: 0.6rem; margin-bottom: 0.5rem;
+    display: flex; gap: 0.6rem; margin-bottom: 0.6rem;
 }
 .trend-change-item {
     font-size: 0.7rem; color: #6b8a9e;
