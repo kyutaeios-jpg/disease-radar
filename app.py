@@ -426,16 +426,17 @@ def get_diseases():
 @app.route("/api/data")
 def get_data():
     """지역별 질병 데이터 반환"""
-    # 실제 API 데이터 시도
-    real_data = fetch_real_data()
-    if real_data:
-        return jsonify({
-            "source": "api",
-            "updated": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "data": real_data,
-        })
+    # 캐시 파일이 있으면 즉시 반환 (fetch_real_data가 캐시를 읽음)
+    if os.path.exists(CACHE_FILE):
+        real_data = fetch_real_data()
+        if real_data:
+            return jsonify({
+                "source": "api",
+                "updated": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                "data": real_data,
+            })
 
-    # 데모 데이터 폴백
+    # 캐시 없으면 데모 데이터 즉시 반환 (백그라운드에서 캐시 워밍 중)
     demo = generate_demo_data()
     return jsonify({
         "source": "demo",
@@ -642,6 +643,22 @@ def _demo_trends():
         {"name": "감기", "direction": "up", "change": "+12%", "values": [30, 35, 28, 40, 55, 62, 70], "periods": []},
         {"name": "독감", "direction": "down", "change": "-8%", "values": [80, 75, 60, 50, 45, 40, 35], "periods": []},
     ]
+
+
+def _warm_cache():
+    """서버 시작 시 백그라운드에서 캐시 워밍"""
+    import threading
+    def _do():
+        logger.info("캐시 워밍 시작...")
+        fetch_real_data()
+        logger.info("캐시 워밍 완료")
+    t = threading.Thread(target=_do, daemon=True)
+    t.start()
+
+
+# 서버 시작 시 캐시 워밍 (캐시 없을 때만)
+if not os.path.exists(CACHE_FILE):
+    _warm_cache()
 
 
 if __name__ == "__main__":
