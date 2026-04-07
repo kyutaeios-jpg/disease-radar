@@ -18,26 +18,23 @@ const App = {
         await this.loadDiseases();
         await this.loadData();
 
-        if (typeof kakao === "undefined" || !kakao.maps || !kakao.maps.load) {
-            console.error("카카오맵 SDK 로드 실패 — 플랫폼 도메인 설정을 확인하세요");
-            console.error("kakao Developers → 앱 → 플랫폼 → Web → http://localhost:5001 등록 필요");
-            document.getElementById("map").innerHTML =
-                '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#ef4444;font-size:14px;padding:1rem;text-align:center">' +
-                '카카오맵 로드 실패<br><br><span style="color:#8ba3b5;font-size:12px">Kakao Developers → 앱 → 플랫폼 → Web<br>사이트 도메인에 <b>http://localhost:5001</b> 등록 필요</span></div>';
-            // 지도 없이 나머지 기능은 동작
-            this.setRegion("서울", 37.5665, 126.978);
-            this.bindEvents();
-            this.renderTrends();
-            return;
-        }
-
-        kakao.maps.load(() => {
-            console.log("카카오맵 SDK 로드 완료");
-            this.initMap();
+        if (typeof kakao !== "undefined" && kakao.maps && kakao.maps.load) {
+            kakao.maps.load(() => {
+                console.log("카카오맵 SDK 로드 완료");
+                this.mapAvailable = true;
+                this.initMap();
+                this.getUserLocation();
+                this.bindEvents();
+                this.renderTrends();
+            });
+        } else {
+            console.warn("카카오맵 SDK 미로드 — SVG 지도로 대체");
+            this.mapAvailable = false;
+            this.initFallbackMap();
             this.getUserLocation();
             this.bindEvents();
             this.renderTrends();
-        });
+        }
     },
 
     // === 데이터 ===
@@ -102,7 +99,7 @@ const App = {
         document.getElementById("locationText").textContent =
             `${region} 지역의 감염병 현황`;
 
-        if (this.map && this.myLat) {
+        if (this.mapAvailable && this.map && this.myLat) {
             this.map.setCenter(new kakao.maps.LatLng(this.myLat, this.myLng));
             if (this.activeMapLayer === "disease") {
                 this.map.setLevel(12);
@@ -114,6 +111,69 @@ const App = {
 
         this.render();
         this.loadNearby();
+    },
+
+    // === SVG 폴백 지도 ===
+    initFallbackMap() {
+        const mapEl = document.getElementById("map");
+        this.renderSvgMap(mapEl);
+    },
+
+    renderSvgMap(mapEl) {
+        if (!this.data || this.mapAvailable) return;
+
+        const width = mapEl.clientWidth || 960;
+        const height = mapEl.clientHeight || 450;
+        const latMin = 33.0, latMax = 38.6, lngMin = 124.5, lngMax = 130.5;
+        const pad = 30;
+
+        const toXY = (lat, lng) => [
+            pad + ((lng - lngMin) / (lngMax - lngMin)) * (width - pad * 2),
+            pad + ((latMax - lat) / (latMax - latMin)) * (height - pad * 2),
+        ];
+
+        const levelColors = { danger: "#ef4444", warning: "#f59e0b", caution: "#3b82f6", safe: "#22c55e" };
+        const levelPriority = { danger: 4, warning: 3, caution: 2, safe: 1 };
+        const filtered = this.getFilteredDiseases().map(([id]) => id);
+
+        let svg = `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%">
+            <rect width="100%" height="100%" fill="#0f1923"/>`;
+
+        for (const [region, rdata] of Object.entries(this.data)) {
+            const [x, y] = toXY(rdata.lat, rdata.lng);
+            let total = 0, worst = "safe";
+            for (const did of filtered) {
+                if (rdata.diseases?.[did]) {
+                    total += rdata.diseases[did].count;
+                    const lv = rdata.diseases[did].level;
+                    if (levelPriority[lv] > levelPriority[worst]) worst = lv;
+                }
+            }
+            const color = levelColors[worst];
+            const r = Math.max(12, Math.min(40, total / 15));
+            const isMe = region === this.myRegion;
+
+            svg += `<circle cx="${x}" cy="${y}" r="${r + 10}" fill="${color}" opacity="0.08"/>`;
+            svg += `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" opacity="0.5"
+                stroke="${isMe ? '#fff' : 'rgba(255,255,255,0.2)'}" stroke-width="${isMe ? 3 : 1}"
+                style="cursor:pointer" data-region="${region}"/>`;
+            svg += `<text x="${x}" y="${y - r - 5}" text-anchor="middle"
+                fill="${isMe ? '#fff' : '#8ba3b5'}" font-size="${isMe ? 12 : 10}"
+                font-weight="${isMe ? 700 : 400}" font-family="'Noto Sans KR',sans-serif">${region}</text>`;
+            svg += `<text x="${x}" y="${y + 4}" text-anchor="middle"
+                fill="#fff" font-size="10" font-weight="600"
+                font-family="'Noto Sans KR',sans-serif" pointer-events="none">${total.toLocaleString()}</text>`;
+        }
+        svg += "</svg>";
+        mapEl.innerHTML = svg;
+
+        mapEl.querySelectorAll("circle[data-region]").forEach(c => {
+            c.addEventListener("click", () => {
+                const r = c.dataset.region;
+                const rd = this.data[r];
+                if (rd) this.setRegion(r, rd.lat, rd.lng);
+            });
+        });
     },
 
     // === 카카오맵 ===
@@ -360,22 +420,26 @@ const App = {
                 this.activeMapLayer = btn.dataset.layer;
 
                 if (btn.dataset.layer === "disease") {
-                    this.renderDiseaseOverlay();
-                    if (this.myLat) {
-                        this.map.setCenter(new kakao.maps.LatLng(this.myLat, this.myLng));
-                        this.map.setLevel(12);
+                    if (this.mapAvailable) {
+                        this.renderDiseaseOverlay();
+                        if (this.myLat) {
+                            this.map.setCenter(new kakao.maps.LatLng(this.myLat, this.myLng));
+                            this.map.setLevel(12);
+                        }
+                    } else {
+                        this.renderSvgMap(document.getElementById("map"));
                     }
                 } else {
                     this.nearbyType = btn.dataset.layer === "pharmacy" ? "pharmacy" : "hospital";
                     document.querySelectorAll(".nearby-tab").forEach(t => t.classList.remove("active"));
                     document.querySelector(`.nearby-tab[data-type="${this.nearbyType}"]`)?.classList.add("active");
                     this.loadNearby();
-                    if (this.myLat) {
+                    if (this.mapAvailable && this.myLat) {
                         this.map.setCenter(new kakao.maps.LatLng(this.myLat, this.myLng));
                         this.map.setLevel(5);
                     }
                 }
-                this.showMyMarker();
+                if (this.mapAvailable) this.showMyMarker();
             });
         });
 
@@ -417,8 +481,10 @@ const App = {
 
     // === 렌더링 ===
     render() {
-        if (this.activeMapLayer === "disease") {
+        if (this.mapAvailable && this.activeMapLayer === "disease") {
             this.renderDiseaseOverlay();
+        } else if (!this.mapAvailable) {
+            this.renderSvgMap(document.getElementById("map"));
         }
         this.renderRiskBanner();
         this.renderSummary();
