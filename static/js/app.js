@@ -357,17 +357,10 @@ const App = {
             </div>`;
             const overlay = new kakao.maps.CustomOverlay({
                 position: new kakao.maps.LatLng(p.lat, p.lng),
-                content, yAnchor: 1.3,
+                content, yAnchor: 0.5,
             });
             overlay.setMap(this.map);
             this.nearbyMarkers.push(overlay);
-
-            // 마커
-            const marker = new kakao.maps.Marker({
-                position: new kakao.maps.LatLng(p.lat, p.lng),
-            });
-            marker.setMap(this.map);
-            this.nearbyMarkers.push(marker);
         });
     },
 
