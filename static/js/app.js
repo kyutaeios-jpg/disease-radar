@@ -1,0 +1,587 @@
+// 질병 레이더 v2.0 — 카카오맵 전용
+const App = {
+    diseases: {},
+    data: {},
+    myRegion: null,
+    myLat: null,
+    myLng: null,
+    activeFilter: "all",
+    selectedDisease: "cold",
+    activeMapLayer: "disease",
+    nearbyType: "pharmacy",
+    map: null,
+    mapMarkers: [],
+    nearbyMarkers: [],
+    myMarker: null,
+
+    async init() {
+        await this.loadDiseases();
+        await this.loadData();
+
+        if (typeof kakao === "undefined" || !kakao.maps || !kakao.maps.load) {
+            console.error("카카오맵 SDK 로드 실패 — 플랫폼 도메인 설정을 확인하세요");
+            console.error("kakao Developers → 앱 → 플랫폼 → Web → http://localhost:5001 등록 필요");
+            document.getElementById("map").innerHTML =
+                '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#ef4444;font-size:14px;padding:1rem;text-align:center">' +
+                '카카오맵 로드 실패<br><br><span style="color:#8ba3b5;font-size:12px">Kakao Developers → 앱 → 플랫폼 → Web<br>사이트 도메인에 <b>http://localhost:5001</b> 등록 필요</span></div>';
+            // 지도 없이 나머지 기능은 동작
+            this.setRegion("서울", 37.5665, 126.978);
+            this.bindEvents();
+            this.renderTrends();
+            return;
+        }
+
+        kakao.maps.load(() => {
+            console.log("카카오맵 SDK 로드 완료");
+            this.initMap();
+            this.getUserLocation();
+            this.bindEvents();
+            this.renderTrends();
+        });
+    },
+
+    // === 데이터 ===
+    async loadDiseases() {
+        const resp = await fetch("/api/diseases");
+        this.diseases = await resp.json();
+        this.populateDiseaseSelect();
+    },
+
+    async loadData() {
+        const resp = await fetch("/api/data");
+        const result = await resp.json();
+        this.data = result.data;
+        this.dataSource = result.source;
+        document.getElementById("updateTime").textContent =
+            result.updated ? `${result.updated} 기준` : "";
+    },
+
+    // === 위치 ===
+    getUserLocation() {
+        const banner = document.getElementById("locationText");
+        banner.textContent = "위치를 확인하는 중...";
+
+        if (!navigator.geolocation) {
+            banner.textContent = "위치 서비스를 지원하지 않는 브라우저입니다";
+            this.setRegion("서울", 37.5665, 126.978);
+            return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                const { latitude, longitude } = pos.coords;
+                this.myLat = latitude;
+                this.myLng = longitude;
+                try {
+                    const resp = await fetch(`/api/reverse-geocode?lat=${latitude}&lng=${longitude}`);
+                    const result = await resp.json();
+                    this.setRegion(result.region, latitude, longitude);
+                } catch {
+                    this.setRegion("서울", latitude, longitude);
+                }
+            },
+            (err) => {
+                console.warn("Geolocation error:", err.code, err.message);
+                if (err.code === 1) {
+                    banner.textContent = "위치 접근이 거부되었습니다 (기본: 서울)";
+                } else if (err.code === 2) {
+                    banner.textContent = "위치를 확인할 수 없습니다 (기본: 서울)";
+                } else {
+                    banner.textContent = "위치 확인 시간 초과 (기본: 서울)";
+                }
+                this.setRegion("서울", 37.5665, 126.978);
+            },
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+        );
+    },
+
+    setRegion(region, lat, lng) {
+        this.myRegion = region;
+        this.myLat = lat || this.myLat;
+        this.myLng = lng || this.myLng;
+        document.getElementById("locationText").textContent =
+            `${region} 지역의 감염병 현황`;
+
+        if (this.map && this.myLat) {
+            this.map.setCenter(new kakao.maps.LatLng(this.myLat, this.myLng));
+            if (this.activeMapLayer === "disease") {
+                this.map.setLevel(12);
+            } else {
+                this.map.setLevel(5);
+            }
+            this.showMyMarker();
+        }
+
+        this.render();
+        this.loadNearby();
+    },
+
+    // === 카카오맵 ===
+    initMap() {
+        const mapEl = document.getElementById("map");
+        // 높이 보장
+        if (mapEl.clientHeight < 100) {
+            mapEl.style.height = "450px";
+        }
+        console.log("지도 컨테이너 크기:", mapEl.clientWidth, "x", mapEl.clientHeight);
+        const center = new kakao.maps.LatLng(36.5, 127.5);
+        this.map = new kakao.maps.Map(mapEl, { center, level: 13 });
+        console.log("카카오맵 초기화 완료");
+    },
+
+    showMyMarker() {
+        if (this.myMarker) this.myMarker.setMap(null);
+        if (!this.myLat) return;
+
+        const content = `<div style="
+            width:14px;height:14px;background:#4285f4;border-radius:50%;
+            border:3px solid #fff;box-shadow:0 0 8px rgba(66,133,244,0.6);
+        "></div>`;
+        this.myMarker = new kakao.maps.CustomOverlay({
+            position: new kakao.maps.LatLng(this.myLat, this.myLng),
+            content, yAnchor: 0.5, xAnchor: 0.5,
+        });
+        this.myMarker.setMap(this.map);
+    },
+
+    clearMapMarkers() {
+        this.mapMarkers.forEach(m => m.setMap(null));
+        this.mapMarkers = [];
+    },
+
+    clearNearbyMarkers() {
+        this.nearbyMarkers.forEach(m => m.setMap(null));
+        this.nearbyMarkers = [];
+    },
+
+    renderDiseaseOverlay() {
+        this.clearMapMarkers();
+        this.clearNearbyMarkers();
+        if (!this.data) return;
+
+        const levelColors = {
+            danger: "#ef4444", warning: "#f59e0b",
+            caution: "#3b82f6", safe: "#22c55e",
+        };
+        const levelPriority = { danger: 4, warning: 3, caution: 2, safe: 1 };
+        const filtered = this.getFilteredDiseases().map(([id]) => id);
+
+        for (const [region, rdata] of Object.entries(this.data)) {
+            let totalCount = 0;
+            let worstLevel = "safe";
+
+            for (const did of filtered) {
+                if (rdata.diseases && rdata.diseases[did]) {
+                    totalCount += rdata.diseases[did].count;
+                    const lv = rdata.diseases[did].level;
+                    if (levelPriority[lv] > levelPriority[worstLevel]) worstLevel = lv;
+                }
+            }
+
+            const color = levelColors[worstLevel];
+            const radius = Math.max(15000, Math.min(60000, totalCount * 30));
+            const isMe = region === this.myRegion;
+
+            // 반투명 원
+            const circle = new kakao.maps.Circle({
+                center: new kakao.maps.LatLng(rdata.lat, rdata.lng),
+                radius,
+                strokeWeight: isMe ? 3 : 1,
+                strokeColor: isMe ? "#fff" : color,
+                strokeOpacity: 0.8,
+                fillColor: color,
+                fillOpacity: 0.35,
+            });
+            circle.setMap(this.map);
+            this.mapMarkers.push(circle);
+
+            // 라벨
+            const content = `<div style="
+                padding:4px 8px;background:rgba(15,25,35,0.85);
+                border-radius:6px;color:#fff;font-size:11px;
+                font-weight:${isMe ? 700 : 400};
+                border:1px solid ${isMe ? '#fff' : color};
+                white-space:nowrap;font-family:'Noto Sans KR',sans-serif;
+                pointer-events:auto;cursor:pointer;
+            " data-region="${region}">
+                ${region} <b style="color:${color}">${totalCount.toLocaleString()}</b>
+            </div>`;
+            const overlay = new kakao.maps.CustomOverlay({
+                position: new kakao.maps.LatLng(rdata.lat, rdata.lng),
+                content, yAnchor: 0.5,
+            });
+            overlay.setMap(this.map);
+            this.mapMarkers.push(overlay);
+        }
+    },
+
+    // === 주변 약국/병원 ===
+    async loadNearby() {
+        if (!this.myLat) return;
+        document.getElementById("nearbySection").style.display = "block";
+
+        const resp = await fetch(
+            `/api/nearby?lat=${this.myLat}&lng=${this.myLng}&type=${this.nearbyType}`
+        );
+        const result = await resp.json();
+        this.renderNearbyList(result.places || []);
+
+        if (this.activeMapLayer !== "disease") {
+            this.renderNearbyOnMap(result.places || []);
+        }
+    },
+
+    renderNearbyList(places) {
+        const list = document.getElementById("nearbyList");
+        if (!places.length) {
+            list.innerHTML = '<div style="text-align:center;padding:1rem;color:#6b8a9e">주변 정보를 불러올 수 없습니다</div>';
+            return;
+        }
+        list.innerHTML = places.slice(0, 10).map(p => {
+            const dist = p.distance < 1000
+                ? `${p.distance}m`
+                : `${(p.distance / 1000).toFixed(1)}km`;
+            const mapUrl = p.url || `https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`;
+            return `
+                <div class="nearby-item" onclick="window.open('${mapUrl}','_blank')">
+                    <div class="nearby-item-info">
+                        <div class="nearby-item-name">${p.name}</div>
+                        <div class="nearby-item-addr">${p.address}${p.phone ? ' | ' + p.phone : ''}</div>
+                    </div>
+                    <span class="nearby-item-dist">${dist}</span>
+                    <a class="nearby-item-link" href="https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}"
+                        target="_blank" onclick="event.stopPropagation()">길찾기</a>
+                </div>
+            `;
+        }).join("");
+    },
+
+    renderNearbyOnMap(places) {
+        this.clearNearbyMarkers();
+        this.clearMapMarkers();
+
+        const icon = this.nearbyType === "pharmacy" ? "💊" : "🏥";
+
+        places.slice(0, 20).forEach(p => {
+            const content = `<div style="
+                padding:3px 8px;background:#1a2a3a;
+                border-radius:6px;color:#fff;font-size:11px;
+                border:1px solid #2a4a5f;white-space:nowrap;
+                font-family:'Noto Sans KR',sans-serif;
+                cursor:pointer;pointer-events:auto;
+            " onclick="window.open('${p.url || ''}','_blank')">
+                ${icon} ${p.name}
+            </div>`;
+            const overlay = new kakao.maps.CustomOverlay({
+                position: new kakao.maps.LatLng(p.lat, p.lng),
+                content, yAnchor: 1.3,
+            });
+            overlay.setMap(this.map);
+            this.nearbyMarkers.push(overlay);
+
+            // 마커
+            const marker = new kakao.maps.Marker({
+                position: new kakao.maps.LatLng(p.lat, p.lng),
+            });
+            marker.setMap(this.map);
+            this.nearbyMarkers.push(marker);
+        });
+    },
+
+    // === 검색 트렌드 ===
+    async renderTrends() {
+        const container = document.getElementById("trendCards");
+        const section = document.getElementById("trendSection");
+
+        try {
+            const resp = await fetch("/api/trends");
+            const result = await resp.json();
+            const trends = result.trends || [];
+            const isReal = result.source === "naver";
+
+            const colors = { "감기": "#4CAF50", "독감": "#FF9800" };
+
+            section.querySelector("p.section-desc").textContent = isReal
+                ? "네이버 검색량 기반 최근 30일 유행 추정 (실제 데이터)"
+                : "네이버 검색량 기반 유행 추정 (데모 데이터)";
+
+            container.innerHTML = trends.map(t => {
+                const color = colors[t.name] || "#3b82f6";
+                const bars = t.values || [];
+                const maxBar = Math.max(...bars, 1);
+                const periods = t.periods || [];
+
+                const barsHtml = bars.map((v, i) => {
+                    const h = Math.max(4, (v / maxBar) * 35);
+                    const label = periods[i] ? periods[i].substring(5, 10) : `${i + 1}주`;
+                    return `<div class="trend-bar-item">
+                        <div class="trend-bar" style="height:${h}px;background:${color}"></div>
+                        <span class="trend-bar-label">${label}</span>
+                    </div>`;
+                }).join("");
+
+                const dirClass = t.direction === "up" ? "trend-up" : t.direction === "down" ? "trend-down" : "trend-flat";
+                return `
+                    <div class="trend-card">
+                        <div class="trend-card-header">
+                            <span class="trend-card-title">${t.name}</span>
+                            <span class="trend-card-badge ${dirClass}">${t.change}</span>
+                        </div>
+                        <div class="trend-bar-row">${barsHtml}</div>
+                    </div>
+                `;
+            }).join("");
+        } catch (e) {
+            console.error("트렌드 로드 실패:", e);
+        }
+    },
+
+    // === 이벤트 ===
+    bindEvents() {
+        document.getElementById("btnLocate").addEventListener("click", () => this.getUserLocation());
+        document.getElementById("btnRefresh").addEventListener("click", async () => {
+            await this.loadData();
+            this.render();
+        });
+
+        document.querySelectorAll(".tab").forEach(tab => {
+            tab.addEventListener("click", () => {
+                document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+                tab.classList.add("active");
+                this.activeFilter = tab.dataset.filter;
+                this.render();
+            });
+        });
+
+        document.querySelectorAll(".map-layer-btn").forEach(btn => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll(".map-layer-btn").forEach(b => b.classList.remove("active"));
+                btn.classList.add("active");
+                this.activeMapLayer = btn.dataset.layer;
+
+                if (btn.dataset.layer === "disease") {
+                    this.renderDiseaseOverlay();
+                    if (this.myLat) {
+                        this.map.setCenter(new kakao.maps.LatLng(this.myLat, this.myLng));
+                        this.map.setLevel(12);
+                    }
+                } else {
+                    this.nearbyType = btn.dataset.layer === "pharmacy" ? "pharmacy" : "hospital";
+                    document.querySelectorAll(".nearby-tab").forEach(t => t.classList.remove("active"));
+                    document.querySelector(`.nearby-tab[data-type="${this.nearbyType}"]`)?.classList.add("active");
+                    this.loadNearby();
+                    if (this.myLat) {
+                        this.map.setCenter(new kakao.maps.LatLng(this.myLat, this.myLng));
+                        this.map.setLevel(5);
+                    }
+                }
+                this.showMyMarker();
+            });
+        });
+
+        document.querySelectorAll(".nearby-tab").forEach(tab => {
+            tab.addEventListener("click", () => {
+                document.querySelectorAll(".nearby-tab").forEach(t => t.classList.remove("active"));
+                tab.classList.add("active");
+                this.nearbyType = tab.dataset.type;
+                this.loadNearby();
+            });
+        });
+
+        document.getElementById("nationalDiseaseSelect").addEventListener("change", (e) => {
+            this.selectedDisease = e.target.value;
+            this.renderNationalTable();
+        });
+    },
+
+    // === 유틸 ===
+    populateDiseaseSelect() {
+        const select = document.getElementById("nationalDiseaseSelect");
+        select.innerHTML = "";
+        for (const [id, info] of Object.entries(this.diseases)) {
+            const opt = document.createElement("option");
+            opt.value = id;
+            opt.textContent = `${info.icon} ${info.name}`;
+            select.appendChild(opt);
+        }
+    },
+
+    getFilteredDiseases() {
+        return Object.entries(this.diseases).filter(([_, info]) => {
+            if (this.activeFilter === "all") return true;
+            if (this.activeFilter === "general") return info.category === "일반";
+            if (this.activeFilter === "children") return info.category === "어린이";
+            return true;
+        });
+    },
+
+    // === 렌더링 ===
+    render() {
+        if (this.activeMapLayer === "disease") {
+            this.renderDiseaseOverlay();
+        }
+        this.renderRiskBanner();
+        this.renderSummary();
+        this.renderDiseaseCards();
+        this.renderNationalTable();
+    },
+
+    renderRiskBanner() {
+        const banner = document.getElementById("riskBanner");
+        if (!this.myRegion || !this.data[this.myRegion]) {
+            banner.style.display = "none";
+            return;
+        }
+
+        const diseases = this.data[this.myRegion].diseases;
+        const levels = { danger: 0, warning: 0, caution: 0, safe: 0 };
+        let totalCount = 0;
+
+        for (const d of Object.values(diseases)) {
+            levels[d.level]++;
+            totalCount += d.count;
+        }
+
+        let overallLevel, emoji, text;
+        if (levels.danger >= 2) {
+            overallLevel = "danger"; emoji = "🔴"; text = "감염병 주의 필요";
+        } else if (levels.danger >= 1 || levels.warning >= 2) {
+            overallLevel = "warning"; emoji = "🟡"; text = "일부 감염병 유행 중";
+        } else if (levels.warning >= 1 || levels.caution >= 2) {
+            overallLevel = "caution"; emoji = "🔵"; text = "비교적 안전";
+        } else {
+            overallLevel = "safe"; emoji = "🟢"; text = "감염병 위험 낮음";
+        }
+
+        banner.style.display = "flex";
+        banner.className = `risk-banner level-${overallLevel}`;
+        document.getElementById("riskLevel").textContent = emoji;
+        document.getElementById("riskText").textContent = `${this.myRegion} — ${text}`;
+        document.getElementById("riskSub").textContent =
+            `총 ${totalCount.toLocaleString()}명 발생 (${Object.keys(diseases).length}개 질병 추적 중)`;
+    },
+
+    renderSummary() {
+        const container = document.getElementById("myRegionSummary");
+        const cardsEl = document.getElementById("summaryCards");
+
+        if (!this.myRegion || !this.data[this.myRegion]) {
+            container.style.display = "none";
+            return;
+        }
+
+        container.style.display = "block";
+        document.getElementById("myRegionTitle").textContent = `${this.myRegion} 감염병 현황`;
+
+        const regionDiseases = this.data[this.myRegion].diseases;
+        const filtered = this.getFilteredDiseases();
+
+        cardsEl.innerHTML = filtered.map(([id, info]) => {
+            const d = regionDiseases[id];
+            if (!d) return "";
+            return `
+                <div class="summary-card">
+                    <span class="disease-icon">${info.icon}</span>
+                    <div class="disease-name">${info.name}</div>
+                    <div class="disease-count" style="color:${info.color}">${d.count.toLocaleString()}</div>
+                    <span class="disease-level level-${d.level}">${d.level_text}</span>
+                </div>
+            `;
+        }).join("");
+    },
+
+    renderDiseaseCards() {
+        const container = document.getElementById("diseaseCards");
+        if (!this.myRegion || !this.data[this.myRegion]) {
+            container.innerHTML = '<p style="color:#6b8a9e;text-align:center;padding:2rem">위치를 확인하면 상세 정보가 표시됩니다</p>';
+            return;
+        }
+
+        const regionDiseases = this.data[this.myRegion].diseases;
+        const filtered = this.getFilteredDiseases();
+
+        container.innerHTML = filtered.map(([id, info]) => {
+            const d = regionDiseases[id];
+            if (!d) return "";
+
+            const isReal = this.dataSource === "api" && d.count > 0;
+            const dataBadge = isReal
+                ? '<span class="data-badge">실제 데이터</span>'
+                : '<span class="data-badge" style="background:rgba(245,158,11,0.15);color:#f59e0b">추정</span>';
+
+            const maxTrend = Math.max(...d.trend.map(t => t.count), 1);
+            const trendBars = d.trend.map(t => {
+                const h = Math.max(4, (t.count / maxTrend) * 40);
+                return `<div class="trend-bar-group">
+                    <div class="trend-bar" style="height:${h}px;background:${info.color}"></div>
+                    <span class="trend-label">${t.week}</span>
+                </div>`;
+            }).join("");
+
+            const lastTwo = d.trend.slice(-2);
+            let trendDir = "→";
+            if (lastTwo.length === 2) {
+                if (lastTwo[1].count > lastTwo[0].count * 1.1) trendDir = "↑";
+                else if (lastTwo[1].count < lastTwo[0].count * 0.9) trendDir = "↓";
+            }
+
+            return `
+                <div class="disease-detail-card">
+                    <div class="card-header">
+                        <div class="card-header-left">
+                            <span class="icon">${info.icon}</span>
+                            <div class="info">
+                                <h3>${info.name}</h3>
+                                <span class="category-badge">${info.category}</span>
+                                ${dataBadge}
+                            </div>
+                        </div>
+                        <div class="card-count">
+                            <span class="number" style="color:${info.color}">${d.count.toLocaleString()}</span>
+                            <span class="unit">명 ${trendDir}</span>
+                        </div>
+                    </div>
+                    <div class="card-description">${info.description} | 10만명당 ${d.per_100k}명</div>
+                    <div class="trend-chart">${trendBars}</div>
+                </div>
+            `;
+        }).join("");
+    },
+
+    renderNationalTable() {
+        const tbody = document.getElementById("nationalTableBody");
+        const diseaseId = this.selectedDisease;
+        if (!this.data) { tbody.innerHTML = ""; return; }
+
+        const diseaseInfo = this.diseases[diseaseId];
+        const rows = Object.entries(this.data)
+            .map(([region, rdata]) => {
+                const d = rdata.diseases?.[diseaseId];
+                if (!d) return null;
+                return { region, ...d };
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.count - a.count);
+
+        tbody.innerHTML = rows.map(row => {
+            const isMyRegion = row.region === this.myRegion;
+            const maxTrend = Math.max(...row.trend.map(t => t.count), 1);
+            const miniTrend = row.trend.map(t => {
+                const h = Math.max(3, (t.count / maxTrend) * 18);
+                return `<div class="mini-bar" style="height:${h}px;background:${diseaseInfo?.color || '#3b82f6'}"></div>`;
+            }).join("");
+
+            return `
+                <tr class="${isMyRegion ? 'my-region' : ''}">
+                    <td>${isMyRegion ? '📍 ' : ''}${row.region}</td>
+                    <td><strong>${row.count.toLocaleString()}</strong></td>
+                    <td>${row.per_100k}</td>
+                    <td><span class="disease-level level-${row.level}">${row.level_text}</span></td>
+                    <td><div class="mini-trend">${miniTrend}</div></td>
+                </tr>
+            `;
+        }).join("");
+    },
+};
+
+document.addEventListener("DOMContentLoaded", () => App.init());

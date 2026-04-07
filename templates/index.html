@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>질병 레이더 - 내 주변 감염병 현황</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey={{ kakao_key }}&libraries=services&autoload=false"></script>
+</head>
+<body>
+    <div class="app">
+        <header class="header">
+            <div class="header-left">
+                <h1>질병 레이더</h1>
+                <span class="subtitle">내 주변 감염병 현황</span>
+            </div>
+            <div class="header-right">
+                <span class="update-time" id="updateTime">업데이트 중...</span>
+                <button class="btn-refresh" id="btnRefresh" title="새로고침">↻</button>
+            </div>
+        </header>
+
+        <div class="location-banner" id="locationBanner">
+            <span class="location-icon">📍</span>
+            <span class="location-text" id="locationText">위치를 확인하는 중...</span>
+            <button class="btn-locate" id="btnLocate">내 위치</button>
+        </div>
+
+        <!-- 지도 -->
+        <div class="map-container">
+            <div id="map" class="map"></div>
+            <div class="map-controls">
+                <button class="map-layer-btn active" data-layer="disease">감염병</button>
+                <button class="map-layer-btn" data-layer="pharmacy">약국</button>
+                <button class="map-layer-btn" data-layer="hospital">병원</button>
+            </div>
+            <div class="map-legend" id="mapLegend">
+                <div class="legend-item"><span class="dot danger"></span>매우 높음</div>
+                <div class="legend-item"><span class="dot warning"></span>높음</div>
+                <div class="legend-item"><span class="dot caution"></span>보통</div>
+                <div class="legend-item"><span class="dot safe"></span>낮음</div>
+            </div>
+        </div>
+
+        <!-- 종합 위험도 -->
+        <div class="risk-banner" id="riskBanner" style="display:none">
+            <div class="risk-level" id="riskLevel"></div>
+            <div class="risk-info">
+                <div class="risk-text" id="riskText"></div>
+                <div class="risk-sub" id="riskSub"></div>
+            </div>
+        </div>
+
+        <!-- 필터 -->
+        <div class="filter-tabs">
+            <button class="tab active" data-filter="all">전체</button>
+            <button class="tab" data-filter="general">일반</button>
+            <button class="tab" data-filter="children">어린이</button>
+        </div>
+
+        <!-- 내 지역 질병 카드 -->
+        <div class="my-region-summary" id="myRegionSummary" style="display:none">
+            <h2 id="myRegionTitle">감염병 현황</h2>
+            <div class="summary-cards" id="summaryCards"></div>
+        </div>
+
+        <!-- 검색 트렌드 -->
+        <div class="trend-section" id="trendSection">
+            <h2>검색 트렌드 기반 추정</h2>
+            <p class="section-desc">네이버 "감기", "독감" 검색량 기반 유행 추정</p>
+            <div class="trend-cards" id="trendCards"></div>
+        </div>
+
+        <!-- 주변 의료기관 -->
+        <div class="nearby-section" id="nearbySection" style="display:none">
+            <h2>내 주변 의료기관</h2>
+            <div class="nearby-tabs">
+                <button class="nearby-tab active" data-type="pharmacy">💊 약국</button>
+                <button class="nearby-tab" data-type="hospital">🏥 병원</button>
+            </div>
+            <div class="nearby-list" id="nearbyList"></div>
+        </div>
+
+        <!-- 질병별 상세 -->
+        <div class="disease-detail-section">
+            <h2>질병별 상세 현황</h2>
+            <div class="disease-cards" id="diseaseCards"></div>
+        </div>
+
+        <!-- 전국 현황 -->
+        <div class="national-section">
+            <h2>전국 지역별 현황</h2>
+            <div class="disease-selector">
+                <select id="nationalDiseaseSelect"></select>
+            </div>
+            <div class="national-table-wrapper">
+                <table class="national-table" id="nationalTable">
+                    <thead>
+                        <tr>
+                            <th>지역</th>
+                            <th>환자 수</th>
+                            <th>10만명당</th>
+                            <th>위험도</th>
+                            <th>추이</th>
+                        </tr>
+                    </thead>
+                    <tbody id="nationalTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="data-source-notice" id="dataSourceNotice">
+            <p><strong>데이터 출처</strong></p>
+            <p>감염병: 질병관리청 | 트렌드: 네이버 DataLab | 의료기관: 카카오 로컬 API</p>
+        </div>
+
+        <footer class="footer">
+            <p>질병 레이더 v2.0</p>
+            <p class="footer-disclaimer">본 서비스는 참고용이며, 정확한 정보는 질병관리청을 확인하세요.</p>
+        </footer>
+    </div>
+
+    <script>
+        window.KAKAO_KEY = "{{ kakao_key }}";
+    </script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
